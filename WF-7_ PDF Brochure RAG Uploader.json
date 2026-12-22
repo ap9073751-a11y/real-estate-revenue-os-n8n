@@ -1,0 +1,136 @@
+{
+  "name": "WF-7: PDF Brochure RAG Uploader",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Upload Property Brochure PDF",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "brochure_pdf",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".pdf"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        -320,
+        -32
+      ],
+      "id": "5cc1aaa0-f332-4a8e-9ac8-afaca74a760c",
+      "name": "On form submission",
+      "webhookId": "82fb6104-e2ce-49e4-86ee-2b27fdf31d2c"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.4,
+      "position": [
+        -96,
+        -16
+      ],
+      "id": "4dd651ce-e0c0-4355-81fe-e8e47d7db6c6",
+      "name": "Supabase Vector Store",
+      "credentials": {
+        "supabaseApi": {
+          "id": "LKa5s4mAtf0oWZuK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -224,
+        144
+      ],
+      "id": "0a994bb9-94ff-4562-829b-fa8d2be451d7",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "1edfO8ncOenysbYP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        96,
+        112
+      ],
+      "id": "192e8baf-1f8f-403c-a6aa-bb77910eb4f0",
+      "name": "Default Data Loader"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8aa75fd2-3eb4-4fbe-82d8-49784a69a26b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "05dc7ebe3607a9c1cf8bd68e551d01e449b545d74de102b2693bcf62e189e6b8"
+  },
+  "nodeGroups": [],
+  "id": "z1PW9U8OcrUHVPmg",
+  "tags": []
+}

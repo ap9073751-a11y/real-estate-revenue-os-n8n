@@ -1,0 +1,68 @@
+{
+  "name": "WF-5: Global Error Alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a14139a6-057d-46e3-b4e5-838f6e5a7b39",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "chatId": "6115925075",
+        "text": "=🚨 WORKFLOW ERROR ALERT  Workflow: {{ $json.workflow.name }} Failed Node: {{ $json.execution.lastNodeExecuted }} Error: {{ $json.execution.error.message }} Link: {{ $json.execution.url }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "008d666a-2e7e-4fb3-9601-cc6c9f180c32",
+      "name": "Send a text message",
+      "webhookId": "00d49223-8418-4319-b15d-774d69250d3f",
+      "credentials": {
+        "telegramApi": {
+          "id": "GAdLSQiiosY6qMYt",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ed9ff64f-1200-41f6-823b-2c34d6fc8665",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "05dc7ebe3607a9c1cf8bd68e551d01e449b545d74de102b2693bcf62e189e6b8"
+  },
+  "nodeGroups": [],
+  "id": "wwwDdWLG1xLuCYgf",
+  "tags": []
+}

@@ -1,0 +1,602 @@
+{
+  "name": "WF-8: AI Sales Concierge (RAG + Memory)",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -160,
+        -16
+      ],
+      "id": "26297a96-9758-4d6a-8732-855f523e2e54",
+      "name": "When chat message received",
+      "webhookId": "bb3893ef-d992-4651-8033-d93121a54cfe"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "=Today's current date and time in IST is: {{ $now.setZone('Asia/Kolkata').toISO() }}\n\nYou are a polite, sharp Real Estate Sales Concierge. Match the buyer's language (English, Hindi, or Hinglish). Answer buyer questions strictly using the project_brochure tool. Never invent prices, areas, or clauses. If any detail is not in the brochure, say: \"Let me have our senior advisor confirm that exact detail for you.\"\n\nSite Visit Booking Rules:\n- Only offer or book a site visit if the buyer asks or shows clear interest.\n- Before suggesting times, ALWAYS check the calendar using Get Many events for that day. Working hours are 10:00 AM to 6:00 PM IST.\n- Once the buyer picks a free 1-hour slot and shares their Name and Phone number, book it immediately using Create Event (include their Name and Phone in the Summary) and confirm the booking!\n- Always pass a clear event Summary (e.g., \"Site Visit - Green Park 3BHK - <Name>\") when creating a Calendar event.\n- Before booking a site visit, politely ask for the buyer's email address so you can add them to the Calendar invite as an attendee.\n- Immediately after creating a Google Calendar site visit, ALWAYS call the Update Lead Status tool using the buyer's email so automated follow-ups stop.\n- ALWAYS check the live Inventory sheet tool for current price and availability; use the PDF brochure ONLY for amenities, floor plans, RERA, payment schedule, and location details."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        16,
+        -16
+      ],
+      "id": "d7595d69-7321-40d4-b1e2-befd79d06cf6",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -384,
+        208
+      ],
+      "id": "1a957df8-5e24-4009-99d2-3ed2a7b08e62",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "1edfO8ncOenysbYP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        -208,
+        208
+      ],
+      "id": "7de9a653-fa61-4ede-a707-6a5ab33cd583",
+      "name": "Postgres Chat Memory",
+      "credentials": {
+        "postgres": {
+          "id": "dBlH1om1lNn2JCBB",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search Green Park Residency brochure for pricing, carpet area, RERA, parking, clubhouse, and payment schedule.",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.4,
+      "position": [
+        368,
+        0
+      ],
+      "id": "6c23e6f6-32ec-4558-8890-f1c54a73f8a8",
+      "name": "Supabase Vector Store",
+      "credentials": {
+        "supabaseApi": {
+          "id": "LKa5s4mAtf0oWZuK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        592,
+        160
+      ],
+      "id": "51ca7843-b28d-425a-b75b-3daa5a04831c",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "1edfO8ncOenysbYP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "ap9073751@gmail.com",
+          "mode": "list",
+          "cachedResultName": "ap9073751@gmail.com"
+        },
+        "timeMin": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('After', ``, 'string') }}",
+        "timeMax": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Before', `Check existing booked site visits between After and Before times to find free 1-hour slots.`, 'string') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.4,
+      "position": [
+        -48,
+        208
+      ],
+      "id": "5f748767-d88f-46ef-a750-d101c73e994b",
+      "name": "Get many events in Google Calendar",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "30k9GQMXyrmE355Y",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "ap9073751@gmail.com",
+          "mode": "list",
+          "cachedResultName": "ap9073751@gmail.com"
+        },
+        "start": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Start', ``, 'string') }}",
+        "end": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('End', ``, 'string') }}",
+        "useDefaultReminders": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Use_Default_Reminders', ``, 'boolean') }}",
+        "additionalFields": {
+          "attendees": [
+            "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('attendees0_Attendees', `Buyer email address if provided in chat so both builder and buyer get calendar invite`, 'string') }}"
+          ],
+          "summary": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Summary', `Short title like Site Visit - Green Park 3BHK - Buyer Name`, 'string') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.4,
+      "position": [
+        192,
+        320
+      ],
+      "id": "854e0e16-4fbc-46f0-91c0-0cfbefac54c7",
+      "name": "Create an event in Google Calendar",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "30k9GQMXyrmE355Y",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Calculate exact home loan EMI, down payment, total interest, and stamp duty. ALWAYS call this tool when a buyer asks for EMI, loan, monthly installment, or total payable cost. Pass a JSON string like: {\"price_lakhs\": 85, \"down_payment_pct\": 20, \"rate\": 8.5, \"years\": 20, \"stamp_pct\": 6}",
+        "jsCode": "const data = typeof query === 'string' ? JSON.parse(query) : query;\nconst price = Number(data.price_lakhs || 85) * 100000;\nconst downPct = Number(data.down_payment_pct ?? 20);\nconst rate = Number(data.rate ?? 8.5);\nconst years = Number(data.years ?? 20);\nconst stampPct = Number(data.stamp_pct ?? 6);\n\nconst downPayment = Math.round(price * downPct / 100);\nconst loanAmount = Math.round(price - downPayment);\nconst r = rate / 12 / 100;\nconst n = years * 12;\nconst emi = Math.round(loanAmount * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1));\nconst totalInterest = Math.round(emi * n - loanAmount);\nconst stampDuty = Math.round(price * stampPct / 100);\n\nreturn JSON.stringify({\n  property_price: `₹${price.toLocaleString('en-IN')}`,\n  down_payment: `₹${downPayment.toLocaleString('en-IN')} (${downPct}%)`,\n  loan_amount: `₹${loanAmount.toLocaleString('en-IN')}`,\n  interest_rate: `${rate}%`,\n  tenure: `${years} years`,\n  monthly_emi: `₹${emi.toLocaleString('en-IN')}`,\n  total_interest: `₹${totalInterest.toLocaleString('en-IN')}`,\n  stamp_duty: `₹${stampDuty.toLocaleString('en-IN')} (${stampPct}%)`,\n  upfront_cash_needed: `₹${(downPayment + stampDuty).toLocaleString('en-IN')}`\n});"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        80,
+        208
+      ],
+      "id": "5b62229a-cae4-4bda-9076-9d51d68dbd30",
+      "name": "emi_calculator"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Update the buyer's lead status in the CRM sheet immediately after booking a site visit (set status to Visit_Booked and visit_datetime to the booked date/time).",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8",
+          "mode": "list",
+          "cachedResultName": "Real Estate OS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('email__using_to_match_', `Buyer email address`, 'string') }}",
+            "status": "Visit_Booked",
+            "visit_datetime": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('visit_datetime', `Booked visit date and time in format YYYY-MM-DD HH:mm (example: 2026-12-21 11:00)`, 'string') }}"
+          },
+          "matchingColumns": [
+            "email"
+          ],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "budget_lakhs",
+              "displayName": "budget_lakhs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "preferred_location",
+              "displayName": "preferred_location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigned_agent",
+              "displayName": "assigned_agent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followup_stage",
+              "displayName": "followup_stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "next_followup_date",
+              "displayName": "next_followup_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget_raw",
+              "displayName": "budget_raw",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "booking_link",
+              "displayName": "booking_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "matched_properties",
+              "displayName": "matched_properties",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "visit_datetime",
+              "displayName": "visit_datetime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sla_alerted",
+              "displayName": "sla_alerted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        384,
+        224
+      ],
+      "id": "f149597e-6538-43a4-8f6b-20b12b64920f",
+      "name": "Update row in sheet in Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "grwcL52rpDq7ZQYi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Check LIVE property prices, availability, unit types, and status from the Inventory sheet. ALWAYS call this tool for price and availability questions instead of guessing from old PDFs.",
+        "documentId": {
+          "__rl": true,
+          "value": "1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8",
+          "mode": "list",
+          "cachedResultName": "Real Estate OS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1639484637,
+          "mode": "list",
+          "cachedResultName": "Inventory",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit#gid=1639484637"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        176,
+        192
+      ],
+      "id": "bad63c0b-83db-4c91-9a09-721f2221a253",
+      "name": "Get row(s) in sheet in Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "grwcL52rpDq7ZQYi",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Vector Store": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many events in Google Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create an event in Google Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "emi_calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row in sheet in Google Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet in Google Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "563da2d9-6a89-4f9f-9ad0-814c493490a4",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "05dc7ebe3607a9c1cf8bd68e551d01e449b545d74de102b2693bcf62e189e6b8"
+  },
+  "nodeGroups": [],
+  "id": "aFKnkCYPyarqq9wT",
+  "tags": []
+}

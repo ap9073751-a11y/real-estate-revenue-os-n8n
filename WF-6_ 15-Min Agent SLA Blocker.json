@@ -1,0 +1,440 @@
+{
+  "name": "WF-6: 15-Min Agent SLA Blocker",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -368,
+        -16
+      ],
+      "id": "8e450c5f-b9f6-40ac-8228-46f7d1d2e000",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8",
+          "mode": "list",
+          "cachedResultName": "Real Estate OS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -192,
+        -16
+      ],
+      "id": "68fb7f8a-146a-419c-9be1-808425e1d58a",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "grwcL52rpDq7ZQYi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst agents = ['Rahul', 'Priya'];\nconst results = [];\nconst now = Date.now();\n\n// Working hours check: Sirf 10:00 AM se 8:00 PM IST ke beech SLA gino\nconst istDate = new Date(now + 5.5 * 60 * 60 * 1000);\nconst istHour = istDate.getUTCHours();\nif (istHour < 10 || istHour >= 20) {\n  return [];\n}\n\nfor (const item of items) {\n  const lead = item.json;\n  if (!lead.created_at) continue;\n\n  const status = String(lead.status || '').trim().toLowerCase();\n  const alerted = String(lead.sla_alerted || 'NO').trim().toUpperCase();\n  const reassignCount = Number(lead.reassign_count || 0);\n  const createdMs = new Date(lead.created_at).getTime();\n  if (isNaN(createdMs)) continue;\n\n  const minsWaited = Math.floor((now - createdMs) / 60000);\n\n  // Max 2 reassign allowed per lead\n  if (status === 'new' && alerted !== 'YES' && reassignCount < 2 && minsWaited >= 15) {\n    const oldAgent = String(lead.assigned_agent || 'Rahul').trim();\n    const idx = agents.indexOf(oldAgent);\n    const newAgent = idx === -1 ? agents[0] : agents[(idx + 1) % agents.length];\n\n    results.push({\n      json: {\n        row_number: lead.row_number,\n        lead_id: lead.lead_id,\n        name: lead.name,\n        phone: lead.phone,\n        tier: lead.tier || 'WARM',\n        budget_lakhs: lead.budget_lakhs || '0',\n        old_agent: oldAgent,\n        new_agent: newAgent,\n        reassign_count: reassignCount + 1,\n        minutes_waited: minsWaited\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -32,
+        -16
+      ],
+      "id": "75b91afd-b262-4c5c-994a-787e5734176f",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8",
+          "mode": "list",
+          "cachedResultName": "Real Estate OS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.lead_id }}",
+            "assigned_agent": "={{ $json.new_agent }}",
+            "sla_alerted": "YES",
+            "row_number": "={{ $('Code in JavaScript').item.json.row_number }}",
+            "reassign_count": "={{ $('Code in JavaScript').item.json.reassign_count }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "budget_lakhs",
+              "displayName": "budget_lakhs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "preferred_location",
+              "displayName": "preferred_location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "assigned_agent",
+              "displayName": "assigned_agent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "followup_stage",
+              "displayName": "followup_stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "next_followup_date",
+              "displayName": "next_followup_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "budget_raw",
+              "displayName": "budget_raw",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "booking_link",
+              "displayName": "booking_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "matched_properties",
+              "displayName": "matched_properties",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "visit_datetime",
+              "displayName": "visit_datetime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sla_alerted",
+              "displayName": "sla_alerted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "reassign_count",
+              "displayName": "reassign_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        128,
+        -16
+      ],
+      "id": "e8516d03-62aa-406c-b7e3-72c06b388dcb",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "grwcL52rpDq7ZQYi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "6115925075",
+        "text": "=⚠️ SLA BREACH — LEAD AUTO-REASSIGNED  Lead: {{ $('Code in JavaScript').item.json.name }} ({{ $('Code in JavaScript').item.json.tier }}) Phone: {{ $('Code in JavaScript').item.json.phone }} Budget: ₹{{ $('Code in JavaScript').item.json.budget_lakhs }}L Waited: {{ $('Code in JavaScript').item.json.minutes_waited }} mins (No agent update!)  ❌ Previous Agent: {{ $('Code in JavaScript').item.json.old_agent }} ✅ Reassigned To: {{ $('Code in JavaScript').item.json.new_agent }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        320,
+        -16
+      ],
+      "id": "cb9bda05-f75a-4a26-b05a-273779787c4f",
+      "name": "Send a text message",
+      "webhookId": "adbaa025-5d60-4fc3-b1e7-69620f94c890",
+      "credentials": {
+        "telegramApi": {
+          "id": "GAdLSQiiosY6qMYt",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "wwwDdWLG1xLuCYgf",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "bb54db25-1820-456b-819c-ea12587c30c2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "05dc7ebe3607a9c1cf8bd68e551d01e449b545d74de102b2693bcf62e189e6b8"
+  },
+  "nodeGroups": [],
+  "id": "TKYKMQXyFPIFS6QB",
+  "tags": []
+}

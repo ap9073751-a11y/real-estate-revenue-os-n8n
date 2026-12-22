@@ -1,0 +1,437 @@
+{
+  "name": "WF-3: Daily Follow-Up & Visit Reminder",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "6459395d-23bc-400b-b8d5-2644d27e7e76",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8",
+          "mode": "list",
+          "cachedResultName": "Real Estate OS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        160,
+        0
+      ],
+      "id": "160ba050-7d78-41c0-ae55-fa9a77f28aff",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "grwcL52rpDq7ZQYi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\n// Aaj aur Kal ki date (IST India time)\nconst nowIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000);\nconst todayStr = nowIST.toISOString().slice(0, 10);\nconst tomorrowStr = new Date(nowIST.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);\n\nfunction addDays(dateStr, days) {\n  const d = new Date(dateStr);\n  d.setDate(d.getDate() + days);\n  return d.toISOString().slice(0, 10);\n}\n\nfor (const item of items) {\n  const lead = item.json;\n  if (!lead.email || !lead.lead_id) continue;\n\n  const status = String(lead.status || '').trim();\n  const stage = Number(lead.followup_stage || 0);\n  const nextDate = String(lead.next_followup_date || '').trim();\n  const visitDate = String(lead.visit_datetime || '').slice(0, 10);\n\n  // 1. VISIT REMINDER (Agar visit aaj ya kal hai)\n  if ((status === 'Visit_Booked' || status === 'VisitBooked') && (visitDate === todayStr || visitDate === tomorrowStr)) {\n    results.push({\n      json: {\n        lead_id: lead.lead_id,\n        name: lead.name,\n        email: lead.email,\n        action_type: 'VISIT_REMINDER',\n        subject: `Quick reminder: Your site visit (${lead.visit_datetime})`,\n        message: `Hi ${lead.name},\\n\\nJust a quick reminder for your upcoming site visit scheduled at ${lead.visit_datetime}.\\n\\n${lead.assigned_agent || 'Our advisor'} will be ready to meet you at the property. Reply to this email if you need any directions or want to reschedule.\\n\\nSee you soon!`,\n        new_status: status,\n        new_stage: stage,\n        new_next_date: nextDate\n      }\n    });\n    continue;\n  }\n\n  // 2. FOLLOW-UP ENGINE (Sirf New / Contacted leads jinki date aaj ya pehle ki hai)\n  if ((status === 'New' || status === 'Contacted') && stage < 3 && nextDate && nextDate <= todayStr) {\n    const newStage = stage + 1;\n    let newStatus = 'Contacted';\n    let newNextDate = '';\n    let subject = '';\n    let message = '';\n\n    if (newStage === 1) {\n      newNextDate = addDays(todayStr, 2);\n      subject = `Checking in on your ${lead.preferred_location || ''} property search`;\n      message = `Hi ${lead.name},\\n\\nHope you are doing well. Just checking if you got a chance to look at the options we shared for ${lead.preferred_location || 'your requirement'}.\\n\\nWould you like to schedule a quick site visit this week?\\n\\nBest,\\n${lead.assigned_agent || 'Property Advisor'}`;\n    } else if (newStage === 2) {\n      newNextDate = addDays(todayStr, 4);\n      subject = `New availability update in ${lead.preferred_location || 'your preferred area'}`;\n      message = `Hi ${lead.name},\\n\\nA couple of good units in your ₹${lead.budget_lakhs || ''}L budget range are getting inquiries this week. Let me know if you'd like me to block a slot for a quick walkthrough.\\n\\nBest,\\n${lead.assigned_agent || 'Property Advisor'}`;\n    } else {\n      newStatus = 'Cold_Archived';\n      newNextDate = '';\n      subject = `Should I close your file for now?`;\n      message = `Hi ${lead.name},\\n\\nI haven't heard back, so I'm assuming your property plans are on hold for now. Feel free to reply anytime whenever you're ready to restart!\\n\\nBest,\\n${lead.assigned_agent || 'Property Advisor'}`;\n    }\n\n    results.push({\n      json: {\n        lead_id: lead.lead_id,\n        name: lead.name,\n        email: lead.email,\n        action_type: 'FOLLOWUP',\n        subject,\n        message,\n        new_status: newStatus,\n        new_stage: newStage,\n        new_next_date: newNextDate\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        0
+      ],
+      "id": "4040fd5b-c990-4137-a9ab-d9a384b847ee",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        544,
+        0
+      ],
+      "id": "fa0883ec-ae6c-4884-97d8-ca54b50b4cb1",
+      "name": "Send a message",
+      "webhookId": "df0b7970-d24b-4fa4-acb2-b474e58d0595",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "QjTijY5FmdZBoP91",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "dd56ef39-5fd1-44d6-802e-4b3fe81fdddb",
+              "leftValue": "={{ $('Code in JavaScript').item.json.action_type }}",
+              "rightValue": "FOLLOWUP",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        768,
+        0
+      ],
+      "id": "15ae1aa7-7e0c-4102-b033-f543051df0c9",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8",
+          "mode": "list",
+          "cachedResultName": "Real Estate OS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $('Code in JavaScript').item.json.lead_id }}",
+            "status": "={{ $('Code in JavaScript').item.json.new_status }}",
+            "followup_stage": "={{ $('Code in JavaScript').item.json.new_stage }}",
+            "next_followup_date": "={{ $('Code in JavaScript').item.json.new_next_date }}"
+          },
+          "matchingColumns": [
+            "lead_id"
+          ],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget_lakhs",
+              "displayName": "budget_lakhs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "preferred_location",
+              "displayName": "preferred_location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assigned_agent",
+              "displayName": "assigned_agent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followup_stage",
+              "displayName": "followup_stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "next_followup_date",
+              "displayName": "next_followup_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget_raw",
+              "displayName": "budget_raw",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "booking_link",
+              "displayName": "booking_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "matched_properties",
+              "displayName": "matched_properties",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "visit_datetime",
+              "displayName": "visit_datetime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        992,
+        -96
+      ],
+      "id": "e72ad8d7-aa0a-484c-9dd1-3d881f0b3d06",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "grwcL52rpDq7ZQYi",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "wwwDdWLG1xLuCYgf",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "a76dfe34-6237-4628-ad46-34a17a8387e7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "05dc7ebe3607a9c1cf8bd68e551d01e449b545d74de102b2693bcf62e189e6b8"
+  },
+  "nodeGroups": [],
+  "id": "GNitwWl2A48xal6V",
+  "tags": []
+}

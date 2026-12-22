@@ -1,0 +1,216 @@
+{
+  "name": "WF-9: AI Voice Call + Night DND",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "AI Voice Call Test",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "name"
+            },
+            {
+              "fieldLabel": "phone"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        -448,
+        -16
+      ],
+      "id": "2065e95c-947a-4e9b-9f07-0516a84a0011",
+      "name": "On form submission",
+      "webhookId": "c4dafe9d-6d9a-44ed-8437-d1a0bfa8b3c6"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst data = raw.body || raw;\n\n// Name aur Phone nikaal (Form ya Webhook dono se)\nconst name = String(data.name || data.Name || data.full_name || 'Buyer').trim();\nconst rawPhone = String(\n  data.phone || data.Phone || data['Phone Number'] || data.phone_number || data.mobile || ''\n);\n\n// Sirf digits rakh aur +91 format bana\nlet digits = rawPhone.replace(/\\D/g, '');\nif (digits.length === 10) {\n  digits = '91' + digits;\n} else if (digits.length === 11 && digits.startsWith('0')) {\n  digits = '91' + digits.slice(1);\n}\nconst phone = digits ? '+' + digits : '';\n\n// IST Time & Night DND Check (9:00 AM – 8:30 PM)\nconst nowUtc = new Date();\nconst istMs = nowUtc.getTime() + (5.5 * 60 * 60 * 1000);\nconst istDate = new Date(istMs);\nconst hours = istDate.getUTCHours();\nconst mins = istDate.getUTCMinutes();\nconst hourDecimal = hours + mins / 60;\n\nconst can_call = Boolean(phone) && hourDecimal >= 9.0 && hourDecimal <= 20.5;\nconst ist_time = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')} IST`;\n\nreturn [{\n  json: {\n    name,\n    phone,\n    can_call,\n    ist_time,\n    reason: !phone ? 'Missing phone number' : (can_call ? 'OK' : 'Night DND')\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -256,
+        -16
+      ],
+      "id": "3074cacd-4e73-4f28-86d0-ed9dcbbc92e4",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "9e238b5e-708e-4a32-b918-75eb48b31403",
+              "leftValue": "={{ $json.can_call }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -96,
+        -16
+      ],
+      "id": "b01f7735-6c30-47bd-883e-3444190ad65d",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.bolna.ai/call",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer bn-e1010d13e4844192a9dda93a647669c8"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"agent_id\": \"17233820-98b9-4cc3-a1d9-d7ddbc33bef0\",\n  \"recipient_phone_number\": \"{{ $json.phone }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        112,
+        -96
+      ],
+      "id": "bd07ad7b-e968-4550-8456-2b953146ed46",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "chatId": "6115925075",
+        "text": "=Night DND ({{ $json.ist_time }}): {{ $json.name }} ({{ $json.phone }}) ko abhi call nahi ki gayi — subah 9:30 AM ke liye queued.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        112,
+        80
+      ],
+      "id": "7802ff75-5240-4176-a28c-a02ce521c654",
+      "name": "Send a text message",
+      "webhookId": "5d237e71-4392-4468-b59f-f375a6ae93d5",
+      "credentials": {
+        "telegramApi": {
+          "id": "GAdLSQiiosY6qMYt",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "trigger-ai-call",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -448,
+        160
+      ],
+      "id": "52089262-524d-487e-8b6c-b9f8a862f9b3",
+      "name": "Webhook",
+      "webhookId": "3ca013b6-b9a1-454d-b1b4-c42d77036498"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "c6c0cfd2-424c-4652-8ef7-049c0efa9f02",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "05dc7ebe3607a9c1cf8bd68e551d01e449b545d74de102b2693bcf62e189e6b8"
+  },
+  "nodeGroups": [],
+  "id": "pBHd0kV5C6gaxZOn",
+  "tags": []
+}
