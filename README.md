@@ -38,4 +38,4 @@ Originally built to eliminate lead leakage for real estate and service businesse
 
 **Aman Prasad** — AI Automation Builder  
 Bhatpara, Kolkata, West Bengal  
-Email: amanprasad00@gmail.com
+Email: ap9073751@gmail.com
