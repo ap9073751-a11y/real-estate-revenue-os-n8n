@@ -1,0 +1,669 @@
+{
+  "name": "WF 1 Lead Intake & AI Matcher",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Property Inquiry",
+        "formDescription": "Share your budget and preferred location to get instant property matches.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "phone",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "budget",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "location",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "message",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        -1392,
+        -144
+      ],
+      "id": "7996ee41-f1d3-425c-aa0e-2a8463d92575",
+      "name": "On form submission",
+      "webhookId": "553e15d1-4b29-41a6-88b0-ecbeb55058ce"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nlet phone = String(raw.phone || '').replace(/[^0-9]/g, '');\nif (phone.length === 10) phone = '91' + phone;\nif (phone.startsWith('0') && phone.length === 11) phone = '91' + phone.slice(1);\n\nreturn [{\n  json: {\n    lead_id: 'LEAD-' + Date.now(),\n    name: String(raw.name || 'Buyer').trim(),\n    phone,\n    email: String(raw.email || '').trim().toLowerCase(),\n    budget_raw: String(raw.budget || '').trim(),\n    location: String(raw.location || '').trim(),\n    message: String(raw.message || '').trim()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1200,
+        -144
+      ],
+      "id": "d19af33b-8fcb-4096-a2d2-f5702a54c4be",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8",
+          "mode": "list",
+          "cachedResultName": "Real Estate OS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "=phone",
+              "lookupValue": "={{ $json.phone }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1024,
+        -144
+      ],
+      "id": "ad6bbedd-f4f3-4f40-9d87-a53065e89aec",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "grwcL52rpDq7ZQYi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "5389c6d5-1a4f-4f62-89b8-b39646a0ae91",
+              "leftValue": "",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -864,
+        -144
+      ],
+      "id": "9922b4ee-4467-48c2-ad3a-02ffb3805359",
+      "name": "IF Duplicate"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=YOUR_GOOGLE_API_KEY",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"You are a real estate lead qualifier. Return ONLY JSON with keys: score (0-100 integer), tier (HOT if >=86, WARM if 70-85, COLD if <70), budget_lakhs (number), preferred_location (string), summary (1 short sentence). Lead Name: {{ $('Code in JavaScript').item.json.name }}, Budget: {{ $('Code in JavaScript').item.json.budget_raw }}, Location: {{ $('Code in JavaScript').item.json.location }}, Message: {{ $('Code in JavaScript').item.json.message }}\"\n    }]\n  }],\n  \"generationConfig\": {\n    \"responseMimeType\": \"application/json\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -672,
+        -64
+      ],
+      "id": "955a62f4-0590-41ce-ba92-cc5dfdddddcd",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8",
+          "mode": "list",
+          "cachedResultName": "Real Estate OS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1639484637,
+          "mode": "list",
+          "cachedResultName": "Inventory",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit#gid=1639484637"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -448,
+        -64
+      ],
+      "id": "10dabd97-e96c-4036-a492-ee4e25bc8d42",
+      "name": "Get row(s) in sheet1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "grwcL52rpDq7ZQYi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Code in JavaScript').first().json;\nconst aiRaw = $('HTTP Request').first().json;\n\nlet ai = { score: 60, tier: 'COLD', budget_lakhs: 50, preferred_location: lead.location || 'Any', summary: 'New inquiry' };\ntry {\n  let text = aiRaw.candidates[0].content.parts[0].text;\n  text = text.replace(/```json|```/g, '').trim();\n  ai = { ...ai, ...JSON.parse(text) };\n} catch (e) {}\n\nconst inventory = $input.all().map(i => i.json).filter(p => String(p.status || '').toLowerCase() === 'available');\nconst targetBudget = Number(ai.budget_lakhs || 0);\nconst areaTokens = String(ai.preferred_location || '')\n  .toLowerCase()\n  .split(/[,/|-]+/)\n  .map(s => s.trim())\n  .filter(s => s && s !== 'kolkata' && s !== 'any');\n\nconst isLocMatch = (p) => {\n  if (!areaTokens.length) return true;\n  const pLoc = String(p.location || '').toLowerCase();\n  return areaTokens.some(tok => pLoc.includes(tok));\n};\n\nconst isBudgetMatch = (p) => {\n  const price = Number(p.price_lakhs || 0);\n  if (!targetBudget) return true;\n  return price <= targetBudget * 1.15;\n};\n\n// 1. Pehle strict match (Location + Budget dono)\nlet matches = inventory.filter(p => isLocMatch(p) && isBudgetMatch(p));\n\n// 2. Agar uss area mein koi match na ho, toh sirf budget ke closest options\nif (matches.length === 0) {\n  matches = inventory\n    .filter(p => isBudgetMatch(p))\n    .sort((a, b) => Math.abs(Number(a.price_lakhs) - targetBudget) - Math.abs(Number(b.price_lakhs) - targetBudget));\n}\n\nmatches = matches.slice(0, 3);\n\nconst agents = [\n  { name: 'Rahul', cal_link: 'https://cal.com/agency/rahul' },\n  { name: 'Priya', cal_link: 'https://cal.com/agency/priya' }\n];\nconst agent = agents[Math.floor(Math.random() * agents.length)];\nconst days = ai.tier === 'WARM' ? 1 : 3;\nconst nextDate = new Date(Date.now() + days * 86400000).toISOString().split('T')[0];\n\nreturn [{\n  json: {\n    ...lead,\n    ...ai,\n    assigned_agent: agent.name,\n    booking_link: agent.cal_link,\n    matched_properties: matches.map(m => `${m.title} (${m.location}) - ₹${m.price_lakhs}L`).join(' | ') || 'Custom Options',\n    status: 'New',\n    created_at: new Date().toISOString(),\n    sla_alerted: 'NO',\n    followup_stage: 0,\n    next_followup_date: nextDate\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        -64
+      ],
+      "id": "283316a6-a443-4826-831f-47efabc2b273",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8",
+          "mode": "list",
+          "cachedResultName": "Real Estate OS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "budget_lakhs",
+              "displayName": "budget_lakhs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "preferred_location",
+              "displayName": "preferred_location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "assigned_agent",
+              "displayName": "assigned_agent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "followup_stage",
+              "displayName": "followup_stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "next_followup_date",
+              "displayName": "next_followup_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "budget_raw",
+              "displayName": "budget_raw",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "booking_link",
+              "displayName": "booking_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "matched_properties",
+              "displayName": "matched_properties",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        0,
+        -64
+      ],
+      "id": "073d6934-f765-4c9a-9930-d71eebc2bd80",
+      "name": "Save Lead",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "grwcL52rpDq7ZQYi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Top Property Matches for You in {{ $json.preferred_location }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.name }}, thanks for your inquiry! Based on your ₹{{ $json.budget_lakhs }}L budget, here are your top matches: {{ $json.matched_properties }}. Book your site visit with {{ $json.assigned_agent }} here: {{ $json.booking_link }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        -64
+      ],
+      "id": "9bc7708e-8e0a-4118-9937-7513b7735ee4",
+      "name": "Email Buyer Match",
+      "webhookId": "0216455f-4b5e-47a9-8be1-ad6ed8e42eb0",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "QjTijY5FmdZBoP91",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f53db94a-537a-4346-a1b9-bcb0d92211ab",
+              "leftValue": "={{ $('Code in JavaScript1').item.json.score }}",
+              "rightValue": 86,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        -64
+      ],
+      "id": "d127d091-4414-4ecd-8c3d-354d4e0a4261",
+      "name": "IF HOT Lead"
+    },
+    {
+      "parameters": {
+        "chatId": "6115925075",
+        "text": "=🔥 HOT LEAD ({{ $('Code in JavaScript1').item.json.score }}/100) Name: {{ $('Code in JavaScript1').item.json.name }} Phone: +{{ $('Code in JavaScript1').item.json.phone }} Budget: ₹{{ $('Code in JavaScript1').item.json.budget_lakhs }}L Summary: {{ $('Code in JavaScript1').item.json.summary }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        -160
+      ],
+      "id": "c845d84e-45a1-4dd6-8cb0-497a3ca7f21e",
+      "name": "Send a text message",
+      "webhookId": "16dbd092-76b3-4797-9e9b-b5aeab635947",
+      "credentials": {
+        "telegramApi": {
+          "id": "GAdLSQiiosY6qMYt",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://aman-lead-scraper.app.n8n.cloud/webhook/trigger-ai-call",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"name\": \"{{ $('Code in JavaScript1').item.json.name }}\",\n  \"phone\": \"{{ $('Code in JavaScript1').item.json.phone }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        -160
+      ],
+      "id": "16b69029-500c-4f57-9d1f-9cea07fde477",
+      "name": "HTTP Request1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "IF Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Duplicate": {
+      "main": [
+        [],
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Save Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Lead": {
+      "main": [
+        [
+          {
+            "node": "Email Buyer Match",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Buyer Match": {
+      "main": [
+        [
+          {
+            "node": "IF HOT Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF HOT Lead": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "wwwDdWLG1xLuCYgf",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "4d81c797-3f06-444d-b3fb-b52646b54d76",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "05dc7ebe3607a9c1cf8bd68e551d01e449b545d74de102b2693bcf62e189e6b8"
+  },
+  "nodeGroups": [],
+  "id": "jhk8g656FWRWYIpX",
+  "tags": []
+}
