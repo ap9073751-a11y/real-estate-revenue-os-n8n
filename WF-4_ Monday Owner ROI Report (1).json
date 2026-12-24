@@ -1,0 +1,153 @@
+{
+  "name": "WF-4: Monday Owner ROI Report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -320,
+        -32
+      ],
+      "id": "d425966a-47cd-453b-9109-026782a629d4",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8",
+          "mode": "list",
+          "cachedResultName": "Real Estate OS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jF15wyJ27tPFXt2v66R5onM1Jug8SX3d_bVf_OHBQS8/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -144,
+        -32
+      ],
+      "id": "a0ee816b-d20a-4142-a9b8-bd0fa622729a",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "grwcL52rpDq7ZQYi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all()\n  .map(i => i.json)\n  .filter(r => r && (r.lead_id || r.name || r.email));\n\nconst clean = v => String(v || '').trim().toLowerCase();\nconst num = v => parseFloat(String(v || '').replace(/[^0-9.]/g, '')) || 0;\nconst fmtL = v => v >= 100\n  ? `₹${(v / 100).toFixed(2)} Cr`\n  : `₹${v.toLocaleString('en-IN')} L`;\n\nconst getTier = r => {\n  const t = clean(r.tier);\n  if (t.includes('hot')) return 'HOT';\n  if (t.includes('warm')) return 'WARM';\n  if (t.includes('cold')) return 'COLD';\n  const s = num(r.score);\n  return s >= 80 ? 'HOT' : s >= 50 ? 'WARM' : 'COLD';\n};\n\nconst budgetOf = r => num(r.budget_lakhs) || num(r.budget_raw) || 0;\nconst isVisit = r => clean(r.status).includes('visit');\nconst isClosed = r => clean(r.status).includes('closed');\nconst isMissed = r => num(r.reassign_count) > 0 || ['yes', 'true', '1'].includes(clean(r.sla_alerted));\nconst isUntouched = r => {\n  const st = clean(r.status);\n  return !st || st === 'new' || st === 'untouched';\n};\n\n// Normalize location (\"Salt Lake, Kolkata\" -> \"Salt Lake\")\nconst cleanLoc = r => {\n  const raw = String(r.preferred_location || r.location || 'General').trim();\n  return raw.split(',')[0].trim() || 'General';\n};\n\n// Human-readable wait time from created_at\nconst waitAge = r => {\n  if (!r.created_at) return '';\n  const dt = new Date(String(r.created_at).replace(' ', 'T'));\n  if (isNaN(dt.getTime())) return '';\n  const hrs = Math.max(0, Math.floor((Date.now() - dt.getTime()) / (1000 * 60 * 60)));\n  if (hrs < 1) return 'Just now';\n  if (hrs < 24) return `${hrs}h waiting`;\n  return `${Math.floor(hrs / 24)}d waiting`;\n};\n\nconst hotRows = rows.filter(r => getTier(r) === 'HOT');\nconst warmRows = rows.filter(r => getTier(r) === 'WARM');\nconst coldRows = rows.filter(r => getTier(r) === 'COLD');\n\nconst hot = hotRows.length;\nconst warm = warmRows.length;\nconst cold = coldRows.length;\n\nconst visitRows = rows.filter(isVisit);\nconst dealRows = rows.filter(isClosed);\nconst visits = visitRows.length;\nconst deals = dealRows.length;\nconst slaMissed = rows.filter(isMissed).length;\nconst untouchedCount = rows.filter(isUntouched).length;\nconst contactedCount = rows.filter(r => clean(r.status).includes('contact')).length;\n\n// Split Closed Revenue vs Visit-Booked Budget\nconst closedValue = dealRows.reduce((s, r) => s + budgetOf(r), 0);\nconst visitBudget = visitRows.reduce((s, r) => s + budgetOf(r), 0);\nconst potential = [...hotRows, ...warmRows].reduce((s, r) => s + budgetOf(r), 0);\n\nconst convRate = rows.length ? Math.round(((visits + deals) / rows.length) * 100) : 0;\n\n// Agent Performance\nconst agentMap = {};\nrows.forEach(r => {\n  const agent = String(r.assigned_agent || '').trim() || 'Unassigned';\n  if (!agentMap[agent]) agentMap[agent] = { total: 0, hot: 0, converted: 0, missed: 0 };\n  const a = agentMap[agent];\n  a.total++;\n  if (getTier(r) === 'HOT') a.hot++;\n  if (isVisit(r) || isClosed(r)) a.converted++;\n  if (isMissed(r)) a.missed++;\n});\n\nconst agentRowsHtml = Object.entries(agentMap)\n  .sort((a, b) => b[1].missed - a[1].missed || b[1].hot - a[1].hot)\n  .map(([name, a], idx) => {\n    const bg = idx % 2 === 0 ? '#ffffff' : '#f4f7f5';\n    const badge = a.missed > 0\n      ? 'background:#fee2e2;color:#b91c1c;padding:2px 9px;border-radius:99px;font-weight:700;'\n      : 'background:#dcfce7;color:#166534;padding:2px 9px;border-radius:99px;font-weight:600;';\n    return `\n      <tr style=\"background:${bg};\">\n        <td style=\"padding:11px 12px;font-size:13px;color:#142822;font-weight:600;border-bottom:1px solid #e3ebe7;\">${name}</td>\n        <td align=\"center\" style=\"padding:11px 6px;font-size:13px;color:#374151;border-bottom:1px solid #e3ebe7;\">${a.total}</td>\n        <td align=\"center\" style=\"padding:11px 6px;font-size:13px;color:#b45309;font-weight:700;border-bottom:1px solid #e3ebe7;\">${a.hot}</td>\n        <td align=\"center\" style=\"padding:11px 6px;font-size:13px;color:#0f5132;font-weight:700;border-bottom:1px solid #e3ebe7;\">${a.converted}</td>\n        <td align=\"center\" style=\"padding:11px 6px;font-size:11.5px;border-bottom:1px solid #e3ebe7;\"><span style=\"${badge}\">${a.missed}</span></td>\n      </tr>`;\n  }).join('');\n\n// Location Breakdown (merged cleanly)\nconst total = rows.length || 1;\nconst locGroups = {};\nrows.forEach(r => {\n  const k = cleanLoc(r);\n  locGroups[k] = (locGroups[k] || 0) + 1;\n});\nconst locRowsHtml = Object.entries(locGroups)\n  .sort((a, b) => b[1] - a[1])\n  .map(([k, v], idx) => {\n    const pct = Math.round((v / total) * 100);\n    const bg = idx % 2 === 0 ? '#ffffff' : '#f4f7f5';\n    return `\n      <tr style=\"background:${bg};\">\n        <td style=\"padding:9px 12px;font-size:13px;color:#1f2937;border-bottom:1px solid #e3ebe7;\">${k}</td>\n        <td align=\"right\" style=\"padding:9px 12px;font-size:13px;color:#142822;font-weight:700;border-bottom:1px solid #e3ebe7;\">\n          ${v} <span style=\"font-weight:400;color:#6b7280;font-size:11.5px;\">(${pct}%)</span>\n        </td>\n      </tr>`;\n  }).join('');\n\n// Source Breakdown (auto-shows once `source` column exists)\nconst hasSource = rows.some(r => String(r.source || '').trim() !== '');\nlet sourceSectionHtml = '';\nif (hasSource) {\n  const srcGroups = {};\n  rows.forEach(r => {\n    const k = String(r.source || 'Direct').trim();\n    srcGroups[k] = (srcGroups[k] || 0) + 1;\n  });\n  const srcRowsHtml = Object.entries(srcGroups)\n    .sort((a, b) => b[1] - a[1])\n    .map(([k, v], idx) => {\n      const pct = Math.round((v / total) * 100);\n      const bg = idx % 2 === 0 ? '#ffffff' : '#f4f7f5';\n      return `\n        <tr style=\"background:${bg};\">\n          <td style=\"padding:9px 12px;font-size:13px;color:#1f2937;border-bottom:1px solid #e3ebe7;\">${k}</td>\n          <td align=\"right\" style=\"padding:9px 12px;font-size:13px;color:#142822;font-weight:700;border-bottom:1px solid #e3ebe7;\">\n            ${v} <span style=\"font-weight:400;color:#6b7280;font-size:11.5px;\">(${pct}%)</span>\n          </td>\n        </tr>`;\n    }).join('');\n  sourceSectionHtml = `\n    <div style=\"font-size:11.5px;font-weight:700;color:#0d3b31;text-transform:uppercase;letter-spacing:0.8px;margin:22px 0 8px;\">\n      Leads by Source\n    </div>\n    <table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;border:1px solid #d5e0da;border-radius:8px;overflow:hidden;\">\n      <tr style=\"background:#f4f7f5;\">\n        <th align=\"left\" style=\"padding:9px 12px;font-size:10px;text-transform:uppercase;color:#52665e;border-bottom:1px solid #d5e0da;\">Source</th>\n        <th align=\"right\" style=\"padding:9px 12px;font-size:10px;text-transform:uppercase;color:#52665e;border-bottom:1px solid #d5e0da;\">Leads</th>\n      </tr>\n      ${srcRowsHtml}\n    </table>`;\n}\n\n// Action Required Box with Phone + Wait Time\nconst alertLeads = hotRows.filter(r => isUntouched(r) || isMissed(r));\nconst alertBoxHtml = alertLeads.length > 0\n  ? `\n    <div style=\"margin-top:22px;background:#fef2f2;border-left:4px solid #b91c1c;border-radius:8px;padding:14px 16px;\">\n      <div style=\"font-size:11px;font-weight:700;color:#991b1b;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;\">\n        Needs Attention · ${alertLeads.length} HOT ${alertLeads.length === 1 ? 'Lead' : 'Leads'}\n      </div>\n      ${alertLeads.slice(0, 6).map(r => {\n        const age = waitAge(r);\n        const ph = r.phone ? ` · ${r.phone}` : '';\n        return `\n        <div style=\"font-size:12.5px;color:#1f2937;padding:5px 0;border-bottom:1px dashed #fecaca;\">\n          <b>${r.name || 'Lead'}</b>${ph} · ${fmtL(budgetOf(r))} · <span style=\"color:#4b5563;\">${cleanLoc(r)}</span><br/>\n          <span style=\"color:#b91c1c;font-size:11.5px;\">\n            Agent: <b>${r.assigned_agent || 'Unassigned'}</b> · ${r.status || 'New'}${isMissed(r) ? ' · SLA Missed' : ''}${age ? ` · ${age}` : ''}\n          </span>\n        </div>`;\n      }).join('')}\n    </div>`\n  : `\n    <div style=\"margin-top:22px;background:#ecfdf5;border-left:4px solid #0f5132;border-radius:8px;padding:12px 16px;font-size:12.5px;color:#065f46;\">\n      <b>All Clear:</b> Every HOT lead is actively attended. Zero SLA breaches.\n    </div>`;\n\n// Exact 7-day range (Previous Monday – Sunday)\nconst now = new Date();\nconst day = now.getDay(); // 0 = Sun, 1 = Mon\nconst diffToLastSun = day === 0 ? 7 : day;\nconst lastSun = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToLastSun);\nconst lastMon = new Date(lastSun.getFullYear(), lastSun.getMonth(), lastSun.getDate() - 6);\nconst fmtDate = d => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });\nconst dateRange = `${fmtDate(lastMon)} – ${fmtDate(lastSun)}`;\n\nconst html = `\n<div style=\"margin:0;padding:28px 10px;background:#edf2ef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;\">\n  <div style=\"max-width:590px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #d5e0da;\">\n\n    <div style=\"background:linear-gradient(135deg,#0d3b31 0%,#145345 100%);padding:26px 28px;color:#ffffff;\">\n      <table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\">\n        <tr>\n          <td>\n            <div style=\"font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;color:#a7f3d0;font-weight:700;\">\n              Real Estate Revenue OS\n            </div>\n            <h1 style=\"margin:6px 0 3px;font-size:22px;font-weight:700;color:#ffffff;\">\n              Weekly Pipeline Report\n            </h1>\n            <div style=\"font-size:12.5px;color:#d1fae5;\">${dateRange} · Mon–Sun Executive Digest</div>\n          </td>\n          <td align=\"right\" valign=\"top\">\n            <div style=\"display:inline-block;background:rgba(255,255,255,0.12);border:1px solid rgba(167,243,208,0.45);border-radius:10px;padding:8px 14px;text-align:center;\">\n              <div style=\"font-size:9.5px;color:#d1fae5;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;\">Conv. Rate</div>\n              <div style=\"font-size:20px;font-weight:800;color:#ffffff;\">${convRate}%</div>\n            </div>\n          </td>\n        </tr>\n      </table>\n    </div>\n\n    <div style=\"padding:24px 26px;\">\n\n      <!-- 3 Split Pipeline Numbers (Clear & Honest) -->\n      <table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:separate;border-spacing:8px;margin:0 -8px 14px;\">\n        <tr>\n          <td width=\"33%\" style=\"background:#ecfdf5;border:1px solid #bbf7d0;border-radius:10px;padding:13px 12px;\">\n            <div style=\"font-size:10px;text-transform:uppercase;color:#065f46;font-weight:700;\">Closed Deals</div>\n            <div style=\"font-size:21px;font-weight:800;color:#0d3b31;margin-top:4px;\">${fmtL(closedValue)}</div>\n            <div style=\"font-size:11px;color:#047857;margin-top:2px;\">${deals} closed</div>\n          </td>\n          <td width=\"34%\" style=\"background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:13px 12px;\">\n            <div style=\"font-size:10px;text-transform:uppercase;color:#075985;font-weight:700;\">Visit-Booked</div>\n            <div style=\"font-size:21px;font-weight:800;color:#0c4a6e;margin-top:4px;\">${fmtL(visitBudget)}</div>\n            <div style=\"font-size:11px;color:#0369a1;margin-top:2px;\">${visits} visits</div>\n          </td>\n          <td width=\"33%\" style=\"background:#fefaf0;border:1px solid #f0dfba;border-radius:10px;padding:13px 12px;\">\n            <div style=\"font-size:10px;text-transform:uppercase;color:#92400e;font-weight:700;\">HOT + WARM</div>\n            <div style=\"font-size:21px;font-weight:800;color:#78350f;margin-top:4px;\">${fmtL(potential)}</div>\n            <div style=\"font-size:11px;color:#b45309;margin-top:2px;\">${hot}H · ${warm}W · ${cold}C</div>\n          </td>\n        </tr>\n      </table>\n\n      <!-- Status Funnel Strip -->\n      <table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;background:#f4f7f5;border:1px solid #dce6e1;border-radius:10px;margin-bottom:24px;\">\n        <tr>\n          <td width=\"20%\" align=\"center\" style=\"padding:11px 4px;border-right:1px solid #dce6e1;\">\n            <div style=\"font-size:17px;font-weight:800;color:#142822;\">${rows.length}</div>\n            <div style=\"font-size:10px;color:#52665e;font-weight:600;text-transform:uppercase;margin-top:2px;\">Total</div>\n          </td>\n          <td width=\"20%\" align=\"center\" style=\"padding:11px 4px;border-right:1px solid #dce6e1;\">\n            <div style=\"font-size:17px;font-weight:800;color:#142822;\">${untouchedCount}</div>\n            <div style=\"font-size:10px;color:#52665e;font-weight:600;text-transform:uppercase;margin-top:2px;\">New</div>\n          </td>\n          <td width=\"20%\" align=\"center\" style=\"padding:11px 4px;border-right:1px solid #dce6e1;\">\n            <div style=\"font-size:17px;font-weight:800;color:#142822;\">${contactedCount}</div>\n            <div style=\"font-size:10px;color:#52665e;font-weight:600;text-transform:uppercase;margin-top:2px;\">Contacted</div>\n          </td>\n          <td width=\"20%\" align=\"center\" style=\"padding:11px 4px;border-right:1px solid #dce6e1;\">\n            <div style=\"font-size:17px;font-weight:800;color:#0f5132;\">${visits + deals}</div>\n            <div style=\"font-size:10px;color:#52665e;font-weight:600;text-transform:uppercase;margin-top:2px;\">Converted</div>\n          </td>\n          <td width=\"20%\" align=\"center\" style=\"padding:11px 4px;\">\n            <div style=\"font-size:17px;font-weight:800;color:${slaMissed > 0 ? '#b91c1c' : '#142822'};\">${slaMissed}</div>\n            <div style=\"font-size:10px;color:#52665e;font-weight:600;text-transform:uppercase;margin-top:2px;\">SLA Miss</div>\n          </td>\n        </tr>\n      </table>\n\n      <!-- Agent Accountability -->\n      <div style=\"font-size:11.5px;font-weight:700;color:#0d3b31;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px;\">\n        Agent Accountability\n      </div>\n      <table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;border:1px solid #d5e0da;border-radius:8px;overflow:hidden;margin-bottom:22px;\">\n        <tr style=\"background:#0d3b31;color:#d1fae5;\">\n          <th align=\"left\" style=\"padding:10px 12px;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;\">Agent</th>\n          <th align=\"center\" style=\"padding:10px 6px;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;\">Total</th>\n          <th align=\"center\" style=\"padding:10px 6px;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;\">HOT</th>\n          <th align=\"center\" style=\"padding:10px 6px;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;\">Visits/Deals</th>\n          <th align=\"center\" style=\"padding:10px 6px;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;\">SLA Miss</th>\n        </tr>\n        ${agentRowsHtml}\n      </table>\n\n      <!-- Location Breakdown -->\n      <div style=\"font-size:11.5px;font-weight:700;color:#0d3b31;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px;\">\n        Leads by Location\n      </div>\n      <table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;border:1px solid #d5e0da;border-radius:8px;overflow:hidden;\">\n        <tr style=\"background:#f4f7f5;\">\n          <th align=\"left\" style=\"padding:9px 12px;font-size:10px;text-transform:uppercase;color:#52665e;border-bottom:1px solid #d5e0da;\">Location</th>\n          <th align=\"right\" style=\"padding:9px 12px;font-size:10px;text-transform:uppercase;color:#52665e;border-bottom:1px solid #d5e0da;\">Leads</th>\n        </tr>\n        ${locRowsHtml}\n      </table>\n\n      ${sourceSectionHtml}\n      ${alertBoxHtml}\n    </div>\n\n    <div style=\"background:#f4f7f5;border-top:1px solid #dce6e1;padding:12px 26px;font-size:11px;color:#52665e;text-align:center;\">\n      Sent every Monday at 9:00 AM · Real Estate Revenue OS\n    </div>\n  </div>\n</div>`;\n\nconst telegramText = `📊 Weekly Pipeline Report (${dateRange})\\nTotal: ${rows.length} | HOT: ${hot} | WARM: ${warm} | COLD: ${cold}\\nClosed: ${fmtL(closedValue)} (${deals}) | Visit-Booked: ${fmtL(visitBudget)} (${visits})\\nPotential (HOT+WARM): ${fmtL(potential)} | Conv: ${convRate}%\\nSLA Missed: ${slaMissed} | Needs Attention: ${alertLeads.length}`;\n\nreturn [{\n  json: {\n    subject: `Weekly Pipeline Report (${dateRange})`,\n    html,\n    telegramText\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        -32
+      ],
+      "id": "674ec9cb-61ed-4dd9-880b-e1d08a754ee9",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "sendTo": "ap9073751@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        256,
+        -32
+      ],
+      "id": "0d82ac20-c475-4c7f-8e2f-60b97f08107a",
+      "name": "Send a message",
+      "webhookId": "ddc5c6a9-13ea-4aff-9fee-a22ce4b99fcb",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "QjTijY5FmdZBoP91",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "wwwDdWLG1xLuCYgf",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "7f6ed765-a21e-43bc-9560-72440f058733",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "05dc7ebe3607a9c1cf8bd68e551d01e449b545d74de102b2693bcf62e189e6b8"
+  },
+  "nodeGroups": [],
+  "id": "a7XrLZbjug9W0flC",
+  "tags": []
+}
